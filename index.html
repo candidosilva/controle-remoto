@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Controle LG</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="status" class="status" type="button" aria-live="polite">
+      <span class="dot"></span><span id="status-text">Desconectado</span>
+    </button>
+    <button id="btn-settings" class="icon-btn" type="button" aria-label="Configurações">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+    </button>
+  </header>
+
+  <main class="remote">
+    <div class="dpad" role="group" aria-label="Direcionais">
+      <button class="dir up"    data-key="UP"    aria-label="Cima"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="dir left"  data-key="LEFT"  aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="ok"        data-key="ENTER" aria-label="OK">OK</button>
+      <button class="dir right" data-key="RIGHT" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="dir down"  data-key="DOWN"  aria-label="Baixo"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
+
+    <div class="volume" role="group" aria-label="Volume">
+      <button class="vol" data-vol="down" aria-label="Diminuir volume">
+        <svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>
+      </button>
+      <span class="vol-label">VOL</span>
+      <button class="vol" data-vol="up" aria-label="Aumentar volume">
+        <svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg>
+      </button>
+    </div>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Conectar à TV LG</h2>
+      <label for="ip">Endereço IP da TV</label>
+      <input id="ip" name="ip" inputmode="decimal" placeholder="ex.: 192.168.0.25" autocomplete="off" required
+             pattern="^(\d{1,3}\.){3}\d{1,3}$">
+      <p class="hint">Na TV: <b>Configurações → Geral → Rede → Wi-Fi → Configurações avançadas</b>.</p>
+
+      <div id="cert-help" class="cert-help" hidden>
+        <p><b>Não consegui conectar.</b> A TV usa um certificado próprio, e o celular precisa aceitá-lo uma vez:</p>
+        <ol>
+          <li>Toque em <b>Liberar certificado</b>.</li>
+          <li>No aviso, toque em <b>Avançado → Continuar para o site</b>.</li>
+          <li>Volte ao app e toque em <b>Conectar</b>.</li>
+        </ol>
+        <a id="cert-link" class="btn secondary" target="_blank" rel="noopener">Liberar certificado</a>
+        <p class="hint">Verifique também se a TV está ligada, no mesmo Wi-Fi, e com <b>LG Connect Apps</b> / <b>Ligar via Wi-Fi</b> ativado.</p>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="btn-forget" class="btn ghost">Esquecer pareamento</button>
+        <button type="submit" value="connect" class="btn">Conectar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
