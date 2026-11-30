@@ -46,10 +46,27 @@
   <dialog id="settings">
     <form method="dialog" id="settings-form">
       <h2>Conectar à TV LG</h2>
+
+      <button type="button" id="btn-scan" class="btn scan">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor"/></svg>
+        <span>Procurar TV no Wi-Fi</span>
+      </button>
+      <div id="scan-status" class="scan-status" hidden>
+        <div class="bar"><div id="scan-bar"></div></div>
+        <p id="scan-text"></p>
+      </div>
+      <ul id="scan-results" class="scan-results" hidden></ul>
+
+      <details id="manual" class="manual">
+        <summary>Digitar IP manualmente</summary>
       <label for="ip">Endereço IP da TV</label>
-      <input id="ip" name="ip" inputmode="decimal" placeholder="ex.: 192.168.0.25" autocomplete="off" required
+      <input id="ip" name="ip" inputmode="decimal" placeholder="ex.: 192.168.0.25" autocomplete="off"
              pattern="^(\d{1,3}\.){3}\d{1,3}$">
       <p class="hint">Na TV: <b>Configurações → Geral → Rede → Wi-Fi → Configurações avançadas</b>.</p>
+      <label for="subnet">Rede para procurar (opcional)</label>
+      <input id="subnet" inputmode="decimal" placeholder="automático, ex.: 192.168.0" autocomplete="off"
+             pattern="^(\d{1,3}\.){2}\d{1,3}$">
+      </details>
 
       <div id="cert-help" class="cert-help" hidden>
         <p><b>Não consegui conectar.</b> A TV usa um certificado próprio, e o celular precisa aceitá-lo uma vez:</p>

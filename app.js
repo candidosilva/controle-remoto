@@ -52,7 +52,7 @@ const MANIFEST = {
   },
 };
 
-const STORE = { ip: 'lg.ip', key: 'lg.clientKey' };
+const STORE = { ip: 'lg.ip', key: 'lg.clientKey', port: 'lg.port', subnet: 'lg.subnet' };
 const SECURE_PORT = 3001;
 const PLAIN_PORT = 3000;
 
@@ -108,30 +108,54 @@ function openSettings(showCertHelp = false) {
 }
 
 /* ---------- Conexão ---------- */
-function tvUrl(ip) {
-  // Página em HTTPS (app instalado) só pode usar wss://. Em http (teste local) usa ws://.
-  return location.protocol === 'https:' ? `wss://${ip}:${SECURE_PORT}` : `ws://${ip}:${PLAIN_PORT}`;
+// Tenta primeiro a porta segura (wss 3001). Se falhar, tenta a porta 3000 sem
+// criptografia — o Chrome permite isso para IPs da rede local quando o usuário
+// concede a permissão "Acessar dispositivos na rede local".
+function tvUrls(ip) {
+  const urls = [`wss://${ip}:${SECURE_PORT}`, `ws://${ip}:${PLAIN_PORT}`];
+  const last = localStorage.getItem(STORE.port); // a que funcionou da última vez vem primeiro
+  return last === urls[1] ? [urls[1], urls[0]] : urls;
 }
+let secureLink = true; // qual porta a conexão atual usa
 
-function connect() {
+function connect(attempt = 0) {
   const ip = localStorage.getItem(STORE.ip);
   if (!ip) { openSettings(); return; }
 
+  const urls = tvUrls(ip);
   clearTimeout(reconnectTimer);
   closeSockets();
   manualClose = false;
   setState('connecting');
 
-  let opened = false;
-  try {
-    ws = new WebSocket(tvUrl(ip));
-  } catch (e) {
+  const failed = () => {
+    if (attempt + 1 < urls.length) { connect(attempt + 1); return; }
     setState('disconnected');
-    openSettings(true);
+    openSettings(true); // certificado não aceito, IP errado ou TV desligada
+  };
+
+  let opened = false;
+  secureLink = urls[attempt].startsWith('wss:');
+  try {
+    ws = new WebSocket(urls[attempt]);
+  } catch (e) {
+    ws = null;
+    failed();
     return;
   }
 
+  // TV desligada pode deixar o socket "pendurado" por muito tempo.
+  const giveUp = setTimeout(() => {
+    if (opened || !ws) return;
+    ws.onclose = null;
+    ws.close();
+    ws = null;
+    failed();
+  }, 4000);
+
   ws.onopen = () => {
+    clearTimeout(giveUp);
+    localStorage.setItem(STORE.port, urls[attempt]);
     opened = true;
     const payload = { forcePairing: false, pairingType: 'PROMPT', manifest: MANIFEST };
     const key = localStorage.getItem(STORE.key);
@@ -148,15 +172,14 @@ function connect() {
   ws.onerror = () => { /* tratado em onclose */ };
 
   ws.onclose = () => {
+    clearTimeout(giveUp);
     const wasConnected = state === 'connected';
     ws = null;
     closePointer();
     if (manualClose) return;
+    if (!opened) { failed(); return; }
     setState('disconnected');
-    if (!opened) {
-      // Nunca abriu: certificado não aceito, IP errado ou TV desligada.
-      openSettings(true);
-    } else if (wasConnected && document.visibilityState === 'visible') {
+    if (wasConnected && document.visibilityState === 'visible') {
       reconnectTimer = setTimeout(connect, 1500);
     }
   };
@@ -209,7 +232,7 @@ async function openPointer() {
   try {
     const res = await request('ssap://com.webos.service.networkinput/getPointerInputSocket');
     let path = res.socketPath;
-    if (location.protocol === 'https:' && path.startsWith('ws:')) {
+    if (secureLink && path.startsWith('ws:')) {
       path = path.replace(/^ws:/, 'wss:').replace(`:${PLAIN_PORT}/`, `:${SECURE_PORT}/`);
     }
     pointer = new WebSocket(path);
@@ -286,15 +309,245 @@ ipInput.addEventListener('input', () => {
   certLink.href = `https://${ip}:${SECURE_PORT}/`;
 });
 
+function useIp(ip) {
+  if (ip !== localStorage.getItem(STORE.ip)) {
+    localStorage.removeItem(STORE.key);
+    localStorage.removeItem(STORE.port);
+  }
+  localStorage.setItem(STORE.ip, ip);
+  ipInput.value = ip;
+  certLink.href = `https://${ip}:${SECURE_PORT}/`;
+  certHelp.hidden = true;
+  connect();
+}
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   const ip = ipInput.value.trim();
-  if (!ipInput.checkValidity()) { ipInput.reportValidity(); return; }
-  if (ip !== localStorage.getItem(STORE.ip)) localStorage.removeItem(STORE.key);
-  localStorage.setItem(STORE.ip, ip);
-  certHelp.hidden = true;
-  connect();
+  if (!ip || !ipInput.checkValidity()) {
+    $('#manual').open = true;
+    ipInput.focus();
+    toast('Digite o IP da TV ou toque em "Procurar TV no Wi-Fi".');
+    return;
+  }
+  useIp(ip);
 });
+
+/* =========================================================================
+ * Busca da TV na rede
+ *
+ * O navegador não consegue usar SSDP/mDNS (a "descoberta" que apps nativos
+ * usam), nem sabe o IP do próprio celular. Então:
+ *  1. Descobre a faixa da rede testando os roteadores mais comuns (x.x.x.1).
+ *  2. Testa os 254 endereços dessa faixa nas portas da TV LG (3000/3001).
+ * Requer a permissão do Chrome "Acessar dispositivos na rede local".
+ * ========================================================================= */
+const COMMON_SUBNETS = [
+  '192.168.0', '192.168.1', '192.168.15', '192.168.100', '10.0.0', '192.168.2',
+  '192.168.3', '192.168.10', '192.168.18', '192.168.25', '192.168.43', '192.168.50',
+  '192.168.68', '192.168.86', '192.168.88', '192.168.31', '192.168.8', '192.168.5',
+  '10.0.1', '10.1.1', '172.16.0',
+];
+
+const scanBtn = $('#btn-scan');
+const scanStatus = $('#scan-status');
+const scanBar = $('#scan-bar');
+const scanText = $('#scan-text');
+const scanList = $('#scan-results');
+const subnetInput = $('#subnet');
+let scanning = false;
+
+// Requisição HTTP "cega": só interessa se o aparelho respondeu e em quanto tempo.
+function probeHttp(url, ms) {
+  const ctrl = new AbortController();
+  const t0 = performance.now();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal, targetAddressSpace: 'local' })
+    .then(
+      () => ({ ok: true, ms: performance.now() - t0 }),
+      () => ({ ok: false, timedOut: ctrl.signal.aborted, ms: performance.now() - t0 }),
+    )
+    .finally(() => clearTimeout(timer));
+}
+
+function probeWs(url, ms) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    let sock;
+    const done = (r) => {
+      clearTimeout(timer);
+      if (sock) { sock.onopen = sock.onclose = sock.onerror = null; try { sock.close(); } catch {} }
+      resolve({ ...r, ms: performance.now() - t0 });
+    };
+    const timer = setTimeout(() => done({ open: false, timedOut: true }), ms);
+    try { sock = new WebSocket(url); } catch { done({ open: false }); return; }
+    sock.onopen = () => done({ open: true });
+    sock.onclose = () => done({ open: false });
+  });
+}
+
+// Nota: 3 = é TV LG com certeza, 2 = muito provável, 1 = algum aparelho respondeu.
+async function probeHost(ip) {
+  const [wss, ws3000, h3000, h3001] = await Promise.all([
+    probeWs(`wss://${ip}:${SECURE_PORT}`, 1800),
+    probeWs(`ws://${ip}:${PLAIN_PORT}`, 1800),
+    probeHttp(`http://${ip}:${PLAIN_PORT}/`, 1800),
+    probeHttp(`http://${ip}:${SECURE_PORT}/`, 1800),
+  ]);
+  if (wss.open || ws3000.open) return { ip, score: 3 };
+  if (h3000.ok || h3001.ok) return { ip, score: 2 };
+  // Resposta rápida (recusa/erro de certificado) = existe um aparelho nesse IP.
+  const alive = [wss, ws3000, h3000, h3001].some((r) => !r.timedOut && r.ms < 900);
+  return alive ? { ip, score: 1 } : null;
+}
+
+async function pool(items, size, fn, onEach) {
+  let i = 0;
+  const worker = async () => {
+    while (i < items.length) {
+      const item = items[i++];
+      const r = await fn(item);
+      onEach(item, r);
+    }
+  };
+  await Promise.all(Array.from({ length: size }, worker));
+}
+
+// 'granted' | 'prompt' | 'denied' | 'unknown'
+async function localNetworkPermission() {
+  for (const name of ['local-network', 'local-network-access']) {
+    try {
+      const p = await navigator.permissions.query({ name });
+      return p.state;
+    } catch { /* nome não suportado neste navegador */ }
+  }
+  return 'unknown';
+}
+
+const BLOCKED_MSG = 'Este navegador bloqueou o acesso à rede local. Use o Chrome atualizado no Android ou digite o IP manualmente.';
+
+async function findSubnets(permission) {
+  const typed = subnetInput.value.trim();
+  if (typed) {
+    if (!subnetInput.checkValidity()) throw new Error('Rede inválida. Use o formato 192.168.0');
+    localStorage.setItem(STORE.subnet, typed);
+    return [typed];
+  }
+  localStorage.removeItem(STORE.subnet);
+
+  const saved = localStorage.getItem(STORE.ip);
+  const candidates = [...new Set([saved && saved.split('.').slice(0, 3).join('.'), ...COMMON_SUBNETS].filter(Boolean))];
+
+  // Primeiro teste sozinho: é ele que faz o Chrome mostrar o pedido de permissão.
+  scanText.textContent = 'Se o Chrome pedir acesso à rede local, toque em Permitir…';
+  const waitMs = permission === 'prompt' ? 30000 : permission === 'granted' ? 1500 : 5000;
+  const first = await probeHttp(`http://${candidates[0]}.1/`, waitMs);
+
+  scanText.textContent = 'Identificando a sua rede Wi-Fi…';
+  const results = await Promise.all(candidates.slice(1).map(async (p) => {
+    const [a, b] = await Promise.all([probeHttp(`http://${p}.1/`, 1500), probeHttp(`http://${p}.254/`, 1500)]);
+    return { p, ok: a.ok || b.ok, fast: (!a.timedOut && a.ms < 500) || (!b.timedOut && b.ms < 500) };
+  }));
+  results.unshift({ p: candidates[0], ok: first.ok, fast: !first.timedOut && first.ms < 500 });
+
+  const found = results.filter((r) => r.ok).map((r) => r.p);
+  if (found.length) return found.slice(0, 2);
+  const fast = results.filter((r) => r.fast).map((r) => r.p);
+  // Tudo falhou instantaneamente = o navegador está bloqueando, não são roteadores.
+  if (fast.length === results.length) throw new Error(BLOCKED_MSG);
+  if (fast.length) return fast.slice(0, 2);
+  return saved ? [candidates[0]] : [];
+}
+
+function renderResults(found) {
+  scanList.innerHTML = '';
+  const tvs = found.filter((f) => f.score >= 2);
+  const others = found.filter((f) => f.score === 1);
+  const add = (title, items, cls, sub) => {
+    if (!items.length) return;
+    const h = document.createElement('li');
+    h.className = 'group';
+    h.textContent = title;
+    scanList.append(h);
+    for (const f of items) {
+      const li = document.createElement('li');
+      li.className = cls;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<span>${f.ip}</span><small>${sub}</small>`;
+      b.addEventListener('click', () => useIp(f.ip));
+      li.append(b);
+      scanList.append(li);
+    }
+  };
+  add('TV LG encontrada', tvs, 'tv', 'Conectar');
+  add(tvs.length ? 'Outros aparelhos' : 'Aparelhos na rede (um deles pode ser a TV)', others, '', 'Tentar');
+  scanList.hidden = !found.length;
+}
+
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  scanBtn.disabled = true;
+  scanStatus.hidden = false;
+  scanList.hidden = true;
+  certHelp.hidden = true;
+  scanBar.style.width = '0';
+
+  try {
+    const permission = await localNetworkPermission();
+    if (permission === 'denied') {
+      throw new Error('O acesso à rede local está bloqueado. Libere em: ⋮ → Configurações → Configurações do site → Rede local.');
+    }
+    const subnets = await findSubnets(permission);
+    if (!subnets.length) {
+      throw new Error('Não consegui identificar a rede. Abra "Digitar IP manualmente" e informe a rede (ex.: 192.168.0).');
+    }
+
+    const ips = subnets.flatMap((p) => Array.from({ length: 254 }, (_, i) => `${p}.${i + 1}`));
+    const found = [];
+    let done = 0;
+    scanText.textContent = `Procurando a TV em ${subnets.map((s) => s + '.x').join(' e ')}…`;
+
+    await pool(ips, 32, probeHost, (ip, r) => {
+      done++;
+      scanBar.style.width = `${(done / ips.length) * 100}%`;
+      if (r) {
+        found.push(r);
+        found.sort((a, b) => b.score - a.score || a.ip.localeCompare(b.ip, undefined, { numeric: true }));
+        renderResults(found);
+      }
+    });
+
+    // Se quase todos "responderam", as falhas rápidas eram bloqueio do navegador.
+    if (found.filter((f) => f.score === 1).length > ips.length * 0.6) {
+      found.splice(0, found.length, ...found.filter((f) => f.score >= 2));
+      renderResults(found);
+      if (!found.length) throw new Error(BLOCKED_MSG);
+    }
+
+    const tvs = found.filter((f) => f.score >= 2);
+    if (tvs.length === 1) {
+      scanText.textContent = `TV encontrada em ${tvs[0].ip}. Conectando…`;
+      useIp(tvs[0].ip);
+    } else if (tvs.length > 1) {
+      scanText.textContent = 'Encontrei mais de uma TV. Escolha qual controlar:';
+    } else if (found.length) {
+      scanText.textContent = 'Não identifiquei a TV com certeza. Toque em um aparelho para tentar (a TV costuma pedir confirmação na tela).';
+    } else {
+      scanText.textContent = 'Nenhum aparelho respondeu. Confira se a TV está ligada e no mesmo Wi-Fi, ou informe a rede manualmente.';
+    }
+  } catch (err) {
+    scanText.textContent = err.message;
+  } finally {
+    scanBar.style.width = '100%';
+    scanning = false;
+    scanBtn.disabled = false;
+  }
+}
+
+scanBtn.addEventListener('click', scan);
+subnetInput.value = localStorage.getItem(STORE.subnet) || '';
 
 $('#btn-forget').addEventListener('click', () => {
   closeSockets();
@@ -315,4 +568,9 @@ if ('serviceWorker' in navigator) {
 }
 
 setState('disconnected');
-connect();
+if (localStorage.getItem(STORE.ip)) {
+  connect();
+} else {
+  openSettings(); // primeira vez: já começa a procurar a TV sozinho
+  scan();
+}

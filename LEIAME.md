@@ -26,16 +26,26 @@ A partir daí o app fica guardado no celular e abre mesmo sem internet. Só prec
 - Ative **LG Connect Apps** ou **Ligar via Wi-Fi / Mobile TV On**. O nome muda conforme o modelo e fica em *Configurações → Geral → Dispositivos/Rede*.
 - Anote o IP da TV (*Rede → Wi-Fi → Configurações avançadas*). Se puder, fixe esse IP no roteador para ele não mudar.
 
-## 4. Primeira conexão
+## 4. Primeira conexão (automática)
 
-1. Abra o app, digite o IP e toque em **Conectar**.
-2. Na primeira vez, o app mostra **Liberar certificado**. Toque nele e, no aviso do Chrome, escolha **Avançado → Continuar**. Isso é necessário porque a TV usa um certificado próprio. Depois volte ao app.
-3. Se o Chrome pedir permissão para acessar **dispositivos na rede local**, toque em **Permitir**.
-4. Toque em **Conectar** de novo. A TV mostra um pedido de conexão. Aceite com o controle original.
+1. Abra o app. Ele já começa a **procurar a TV no Wi-Fi** sozinho.
+2. Quando o Chrome pedir para **acessar dispositivos na rede local**, toque em **Permitir**. Sem essa permissão, a busca não funciona.
+3. A TV mostra um pedido de conexão. Aceite com o controle original.
 
-Pronto. O pareamento fica salvo e a TV não pergunta de novo.
+Pronto. O pareamento fica salvo e, nas próximas vezes, o app conecta direto.
 
-> O Chrome pode "esquecer" a liberação do certificado depois de alguns dias. Se o app parar de conectar, toque em **Liberar certificado** outra vez.
+Para procurar de novo (por exemplo, se o IP da TV mudou), toque na engrenagem e depois em **Procurar TV no Wi-Fi**.
+
+### Como a busca funciona e quais são os limites
+
+Apps nativos usam um "anúncio" da TV na rede (SSDP), mas o navegador não tem acesso a isso nem sabe o IP do próprio celular. Por isso, o app:
+
+1. descobre a faixa da rede testando os endereços de roteador mais comuns (`192.168.0.1`, `192.168.1.1`, `192.168.15.1` da Vivo, `192.168.100.1` da Claro etc.);
+2. testa os 254 endereços dessa faixa nas portas da TV LG (3000 e 3001). Isso leva de 10 a 20 segundos.
+
+Se a sua rede usar uma faixa incomum, abra **Digitar IP manualmente** e preencha **Rede para procurar** (por exemplo, `192.168.7`).
+
+Se a busca listar só **"Aparelhos na rede (um deles pode ser a TV)"**, a TV provavelmente usa só a porta segura, que tem um certificado próprio. Toque no aparelho certo. Se não conectar, toque em **Liberar certificado**, escolha **Avançado → Continuar** no aviso do Chrome, volte e toque em **Conectar**. O Chrome pode esquecer essa liberação depois de alguns dias.
 
 ## Uso
 

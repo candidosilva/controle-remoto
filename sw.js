@@ -1,5 +1,5 @@
 // Service worker: guarda o app no celular para abrir sem internet.
-const CACHE = 'controle-lg-v1';
+const CACHE = 'controle-lg-v2';
 const FILES = [
   './',
   './index.html',

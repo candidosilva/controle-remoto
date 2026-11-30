@@ -179,6 +179,40 @@ dialog input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn.secondary { background: var(--surface-2); color: var(--text); }
 .btn.ghost { background: transparent; color: var(--muted); padding-left: 0; }
 
+/* Busca na rede */
+.btn.scan {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  font-size: 16px;
+}
+.btn.scan:disabled { opacity: .55; }
+.scan-status { margin-top: 12px; }
+.scan-status .bar { height: 4px; border-radius: 2px; background: var(--bg); overflow: hidden; }
+#scan-bar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.scan-status p { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.scan-results { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.scan-results .group { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: 6px; }
+.scan-results button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+}
+.scan-results button small { color: var(--muted); font-size: 12px; }
+.scan-results .tv button { box-shadow: inset 0 0 0 1px var(--accent); }
+.manual { margin-top: 16px; }
+.manual summary { color: var(--muted); font-size: 14px; cursor: pointer; margin-bottom: 10px; }
+.manual input + .hint + label, .manual label[for="subnet"] { margin-top: 10px; }
+
 /* Toast */
 .toast {
   position: fixed;
